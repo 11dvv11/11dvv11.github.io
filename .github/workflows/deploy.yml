@@ -1,0 +1,177 @@
+name: Duwei portfolio
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/deploy.yml']
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download public files and verify all 114 against original backup
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          from hashlib import sha256
+          from urllib.parse import quote
+          from concurrent.futures import ThreadPoolExecutor
+          import subprocess, time, re, tempfile
+          files = {
+           "GMVMax_付费素材案例.html": "f5d1f6147c0a890278af83c01aa7673ce25ee7687631495cff999c76f01b50fa",
+           "Portfolio.html": "edef92fac6c916d3a646489beb3fa38ba3aeccffb58bd94a643a561dc35c17e2",
+           "assets/1b0f73b42fd95c8e.png": "1b0f73b42fd95c8ee8714e6f41293a16d199aeaed7c4ee0d7b509d3708c768a6",
+           "assets/1e0c5d9bbf846b67.png": "1e0c5d9bbf846b671ae25022c94e3f201dd992c1903a95103caa277d8a4dad82",
+           "assets/363894bc23cc4ba5.png": "363894bc23cc4ba5d02f71bf63ccb50c18912fcc1f1b7f8220b410f94db9ecfe",
+           "assets/4909ecb8a785f169.png": "4909ecb8a785f169b506f970b812cb56a22c7f201decc95183aaba0101781d19",
+           "assets/5e0b7f1c47449ece.png": "5e0b7f1c47449ece19f4358df9e15033071d42c977708954f6797c9b4720cc3a",
+           "assets/64f45d61499703d8.png": "64f45d61499703d84a54bed9e44c998776c67634abd33bf8bf42e4ceee327978",
+           "assets/77e6a5c729a975a3.png": "77e6a5c729a975a3614a85be5ff5f2ef304fcac3e11d0c5cde56f5737f23d45b",
+           "assets/8bb48894d72c5579.png": "8bb48894d72c5579635f0acb1366ca2f53c06d6b5ab7c31f33e4ce44101c7f4d",
+           "assets/8cae1336e23386a5.png": "8cae1336e23386a517d7cbdfd559f22fe1de9285aa0803ed6dadf888efb7db46",
+           "assets/d0f92d612c87108e.png": "d0f92d612c87108eb2557f2a6dfc859d328f6c1b6f0abc754e2db09ed98018f2",
+           "assets/numbered-proof-1.png": "89ef7cc536ffe9ccfff2ba4b41b72e30d811ad746c554069ee1723484ce24383",
+           "assets/numbered-proof-10.png": "fa955cece9b8382fe494a92c656ef282b57618a4ba245aea6bcbc1d63a7a27c8",
+           "assets/numbered-proof-13.png": "e49e40a6eb260bf475aacdf060631d9f5fa119944b48bf8d48b3053e82caf738",
+           "assets/numbered-proof-15.png": "543a69d34a21ad4daae1b4e33805f2dd0a35d94e165527b0ffb06f0bead1d38f",
+           "assets/numbered-proof-18.png": "ddbaf76882925feb79e6b61fe0482b3fb315c2fac61ade514108a3974dd99485",
+           "assets/numbered-proof-2.png": "8316e713887324c8eaa69e08e56fc80b87f4c9399b8f9caf5eafd4469c391187",
+           "assets/numbered-proof-4.png": "e4d1d982f69d95f739dfd6c6582ae76aac2af36fe3f30aa872a73d675d39ae77",
+           "assets/numbered-proof-5.png": "336434cc7d92862ba7c8862d0f7d53cd5fa1b9f7e45f35cb0aae19fc91237a0a",
+           "assets/numbered-proof-6.png": "863b6dd042adaf658fa83cd24c3024405ab7aa1652f88f905fff2dd1f60493fd",
+           "assets/october-01-proof-1.png": "059c0917750d0de49fc1812a71f72c5643839b09e8af149f99a1a765c16cfe9a",
+           "assets/october-01-proof-2.png": "098508a570ca9d584c0788964dc100f424df066c57a7f3179a0059b2c6307905",
+           "assets/october-02-proof-1.png": "11e5289c4b3b6f8db86680ddaa9aecbb86ab6d78f9f369d06d0e00940999979b",
+           "assets/october-03-proof-1.png": "ef25b789a70441896bb806606019ba048fb8ec1c76c48ac6c1467658e569f012",
+           "assets/october-03-proof-2.png": "74a83117169725eaac5145836215b808c4f835c0b26a6b22206699f466d0105f",
+           "assets/october-04-proof-1.png": "b5e01ad1ec14cb0400fabef32a76cdd4d22caed46c1bf2732746caf824e5aaa6",
+           "index.html": "edef92fac6c916d3a646489beb3fa38ba3aeccffb58bd94a643a561dc35c17e2",
+           "media/0225793dd623913054b2.mp4": "c62349cca0981fae626b727c76e1ab4730902671db2291f864d280228dfae83d",
+           "media/070288ed9d82c9ccceea.jpg": "070288ed9d82c9ccceea17bbe72b4ea91c624ae4e0501456be131a40ddfb84ec",
+           "media/095b5b2dac39a9d01202.jpg": "095b5b2dac39a9d01202db796a0fc37b112f76e5f976f747eb79a749d2b8e74d",
+           "media/137ac0219806ac714454.mp4": "8beb59a10f956f71781f9b2962b1bd2d1858bc2647ee5b2e49049676c3a81bb8",
+           "media/159fba9c6e8376702e4b.mp4": "cbe3210a881dce526066cf84114da27b4db25fcda0fc496a154887fd7c81f41e",
+           "media/1f528696991fbe9f31b0.mp4": "1c6289b6f39619fe3765efdd7e941009b4ccce445b4ee64354eaf3feda9ef65e",
+           "media/1fcbcaf3f644158abbaa.jpg": "1fcbcaf3f644158abbaaaa6dca6f10f7cb434f4323e723052090b6d80e3dcbc1",
+           "media/24b92355a4e504d18524.mp4": "59ec453bb1df64d5f7dd2359c8d4de32109526ac0d1f1a4d4d0b8176ba112456",
+           "media/2797a2a395dadc3f5037.jpg": "2797a2a395dadc3f50378880c76432884b667add5a3937dfdc822eb8bc00dc10",
+           "media/2deb764a4b17428f139f.jpg": "2deb764a4b17428f139f9a5ba67a06bfdfc0b7a3b0ff6b55b2d1bd48f9f6695e",
+           "media/380655b5445ce9abdf75.jpg": "380655b5445ce9abdf75a1962b6d4679de2c7dcfca9b3a743362daa9907ea4da",
+           "media/392c2cf50f636af172cc.jpg": "392c2cf50f636af172cc89a78625192aea3ca24529268c007b7ad37b4bf2b51e",
+           "media/4295baed67594a67235c.jpg": "4295baed67594a67235c8ddc6ecd6a84b66012862770fd007a29e6a87715249d",
+           "media/42e1cd90327635e8e38f.jpg": "42e1cd90327635e8e38f509b513d546dff94e15e9b2826fe75aeaedbc31f1f4f",
+           "media/4be0bdfaf21478c7d48c.jpg": "4be0bdfaf21478c7d48c778193010923b4316b9dddec1fa8aeb32b8c2dc73006",
+           "media/4c88bf372abe130b38f3.jpg": "4c88bf372abe130b38f34107d3cf44172fb52c12b5e1a75449eb13dd0e1b1a9d",
+           "media/4ce69984e1fed197e71e.mp4": "8052a7440c08d595834cfff70c44aada2179213d467147510194bd4422901531",
+           "media/5051fc902e1dfe29c7d4.jpg": "5051fc902e1dfe29c7d49fa5fb4f77fe0fcadc752bf1277df7a11bdd2f96e851",
+           "media/51b6d81ef56b9efd7f50.mp4": "47d491c3691d75bb09cd958100b43ad044983c3fc66dc4740961d70605196cf2",
+           "media/528f6688bb5108f0d1b5.mp4": "2161f019e62065a9439818a10107652fc214b5aa36c3746ecfa9e67108167935",
+           "media/533a2f25785b422204ea.mp4": "0f38eef19547a5128893959028ee57b1d2c540d754b691c5046477c872d6142d",
+           "media/5d857591b204e6c586d2.jpg": "5d857591b204e6c586d26f8d217a1d0d88857aeca4b949899dfb7d2e47aa18f3",
+           "media/5e35ebdc130d1a97b670.jpg": "5e35ebdc130d1a97b670700952867f9ecab6f0485590f0169fa5fd906b4be33b",
+           "media/6034faa2ac3416ce4af2.mp4": "337afcc1cb60dc2e0bbfb977f7228ad322e200413048cc3b01cafa6ed4790e30",
+           "media/66aa1ef70773a97e070d.jpg": "66aa1ef70773a97e070d626001fa8a99c7bbadf2ed191a9367c633a67a73b009",
+           "media/68bee6439dbf4d9ab7fa.jpg": "68bee6439dbf4d9ab7fa8ab0cccde4504f80611d047cab452ef0ae4d21c1316c",
+           "media/73145908afb1102b1870.mp4": "21ae31f0a7ba24053d34edea61747ff3d3bddd3860f870c1597fb0c2f4c08470",
+           "media/7aca01c8b7f526647731.jpg": "7aca01c8b7f5266477314abc9123901f80aaa5178ccfbfdac16717d0baa7f86e",
+           "media/83923e22af12995207a7.mp4": "53042d50d6c12f4cd520277c5f4d4b65b974abecde40ea6ed3da2f644a678b08",
+           "media/8978529e34d28726a940.jpg": "8978529e34d28726a94067b83545364ee1130b104a1f565bb2d71e648a52da6e",
+           "media/9225c63930d96f292131.jpg": "9225c63930d96f29213104f662064ba2b14ba45293fdf61e4fe13cd9779bf7ca",
+           "media/94507e8fe5c3f1b8f0de.jpg": "94507e8fe5c3f1b8f0de101f8dc70808be6615e37835549706b9621b008eff03",
+           "media/9bb82c6d983fa3629d0b.jpg": "9bb82c6d983fa3629d0bd36fed4a6cd564ae62fc3d89f69a9d3799b7fb35288a",
+           "media/9c123dc6a13235c74e0a.mp4": "70a2793f7437fa57fdbfc7c9726144efb2d9b79c96f1b5258dfe70f8de7b3c37",
+           "media/a5ce8d9657148b37c872.jpg": "a5ce8d9657148b37c872ae507969d8d29b7b658da3e4e18198647752d91ee47b",
+           "media/aeebc2e1cfb1d5c16e4e.mp4": "19886e3390d71367eee711a2f27131e7893a9452bdfa8c441804d2232747e208",
+           "media/b0eb6194a43f68c34106.mp4": "9be71797881ea124fbdf1a044dead0f51ead2393219f942a7ba378c6693009f8",
+           "media/b51f526ba5083b37381c.mp4": "4df02af3d6f2d07382e65393d0e4c22a8acc869b5d6d2055f898d2d5129cb6f9",
+           "media/b87996d8217517b7d075.mp4": "df9788548a561a62ffda6a93824fb7c16f3482ca92ae8df8d690338402d43706",
+           "media/be5cc50492beb6477358.mp4": "bde5d985edbd074f1f31c16caed1e736856433375346d9a30d6dbb0dded859de",
+           "media/c819eeb1324d1c5b632b.mp4": "77dde65d696ca819e8c9cd7b758496468e1be6e4af6466f9878e093902c32bf6",
+           "media/compat-0225793dd623913054b2.mp4": "818bb9ae2959646cdd77da316d8edb04a5d4cc9eb9591b87a9498e66c090c57a",
+           "media/compat-4ce69984e1fed197e71e.mp4": "ceac8440dc451ecc950b668bcf01f4e6dd9eb2937cc7645399505f8369be9b7e",
+           "media/compat-528f6688bb5108f0d1b5.mp4": "e9d9c947e5515866ad25fa35220ea2641f94d891f98bb3d6101f54afb25320d9",
+           "media/compat-be5cc50492beb6477358.mp4": "6cc328ab98ff16b81b5b2338ce9112b17976749a14758f6ac6f5de1b74c33f53",
+           "media/compat-dc73c15a3610adeca122.mp4": "88326c75ea3be51d5411e8584c9cd7ec99eb73a30f44d6fd76621b393cf52b2a",
+           "media/compat-f4c7a8a46be3d31cca01.mp4": "25a3ce7b0daefa1bf89aefc6703837ea13e28e947618b79fb8d9c1cfa887a761",
+           "media/compat-f93eff7f899aaf1e7d0c.mp4": "63ab3c25b8969ec6443926eda4e89263900defea610e877a9a58b21da1355f28",
+           "media/compat-october-04.mp4": "f17a2fcd1cbf315494ec45724124c8c6bc14f0e96896135b2eac9677d7c7ec1d",
+           "media/compat-original-1.mp4": "0c2c6066b8b274486426b4b78db8e868b137596bbc7d83a46c097dfd9ab38eb6",
+           "media/compat-original-15.mp4": "a9b3c98fbc1d154d9a0baeba71450bdc50b5bd9f68e24e5828883cd74041c919",
+           "media/compat-original-18.mp4": "ebeb6462488805a476eaf62efac6771af0e087f079d30e130399be5a97240354",
+           "media/compat-original-2.mp4": "6a7813bbac60e102282ebff7b87efe4057b07694e5867b90d13f90bb28ee6d78",
+           "media/compat-original-4.mp4": "e024cd1c298c1df5edbe113b58001fbf669ba7f711db5ddd7c5f3cfc98820b0f",
+           "media/compat-original-5.mp4": "122fd02ceecb88aad7b35456c354fed5286c4b286679f1e6935b9e054bf4565a",
+           "media/d1d0037c3c7ef08ac3fb.jpg": "d1d0037c3c7ef08ac3fbda03dac1721fd887a104bb2bf56dccfcb4696f95cdb8",
+           "media/d83b1b627ad5a037db2b.mp4": "c1ec6506cc1ee4495e24431c1ebfd9eb30d85e23e24c46f61177b4d95c24c4d8",
+           "media/dc73c15a3610adeca122.mp4": "6faf68a9c5404ee4547920a12a6a5192eeaab2368fec326eb13284575f199488",
+           "media/de04e222c4e4f969899c.jpg": "de04e222c4e4f969899cbf241369e8c0002e18269df023ef86f0866a3bfc765e",
+           "media/e58e0d9f0fa47f6eb537.mp4": "9bcc89f006b9ff3dc716abd21f97064f8d3bb0b3f81f51ce9bd5afb4de051279",
+           "media/e68016996cadaff5c0e5.mp4": "95d12ff27b301280f1ef67c7a6e7420d26c0b19b02666708e18ed673a37f2f99",
+           "media/e8cbe164a280d5485a38.jpg": "e8cbe164a280d5485a3821b4b90ea963f390fc43a8ad15a942c49d34d544ebee",
+           "media/efb0a7f1bb2a1e3098ff.jpg": "efb0a7f1bb2a1e3098fff3d4f3668b6bb75fada89f443949dbd946c3af200baf",
+           "media/f4c7a8a46be3d31cca01.mp4": "a3df82fa55fa611a168d9d4000dc3406506691e26d2e85baa33340eb52f1da8b",
+           "media/f93eff7f899aaf1e7d0c.mp4": "6cdc129b003e583289172d90136c51eb688f4b15bc7814ed36d6e88d3b6f077c",
+           "media/f94bc8c9a334690fccf9.jpg": "f94bc8c9a334690fccf95240ba3d4f025144113b94e92115f0059e87bc6293d9",
+           "media/fb761c543e5a589b8a0a.mp4": "0850745d4088150a069387af7b772600a372e2b71c818b955d872d1564ec5df7",
+           "media/fc49becc0f664e4bd723.mp4": "9be960508321be017e91de4a282d594d55e90ee0560acf4e4a547cec02f4fce2",
+           "media/october-01.mp4": "18a4601d739874186b5121aa6ff2260fca73cd20760191513314f0e89bf66b30",
+           "media/october-02.mp4": "7bf39b04d14056ba49594c73d5ad7883295aa82418e85d3ced3dad112fa8d280",
+           "media/october-03.mp4": "41733bc089edcee84c784d463166486d88226c3a296e6538c9c99e9a81129e71",
+           "media/october-04.mp4": "3796c56d77c976f6a87041c5e4c316eb9fec8340282547e3df9f7343b3353550",
+           "media/original-1.mp4": "0ba2a00b2bdf148d4f2a20e9b80968a76072282dd12f64fe8213b83fca7c6542",
+           "media/original-10.mp4": "f7576ed47170cd61122304758a7b3f3611acdcb0bc61b8d4247c8ffe126952b1",
+           "media/original-13.mp4": "b3d460bc26c5c29cfe9467c7d373dca38197c80e95b0ffdd9ee766e631eb135d",
+           "media/original-15.mp4": "18603256393e5d814c42ff10d6c91f232bdcb3c69169ef00b0be3e1e92bbdf4b",
+           "media/original-18.mp4": "ed507b73d7b558af897c81924a4e0cf53bdc8d65a563ed764e60c21d8602bbad",
+           "media/original-2.mp4": "1098c4728d3b9db22ca90d29c81a08181d94a3f9d191add22d469c6c65e9fc66",
+           "media/original-4.mp4": "ef32c0f564572adc6d77774e262c60bc350734925aa7270ec8f8de0414a05535",
+           "media/original-5.mp4": "a0ce53dfbbc4448793d23081eeea86c802e66877b8dbc0ddc572ae383ae5302f",
+           "media/original-6.mp4": "4e4066219194ee1dd77fe722f6ff3691bfedfc90b7c9046c0057d219acce4ed4",
+           "作品库.html": "bcff76c811451a7f7893dad2c0fbe0019c38a4ca6729bd1736132995995a23d0",
+           "杜薇_简历.docx": "5d7fff8de7ac8f9c401a1252605e3d50a9e42616efb01143638e7c0d2764b664",
+           "杜薇_简历.pdf": "3dafb3e66d4db0a9f690a91d5d280b5593558540bffe862217d80a746697402a",
+           "渠道账号_AI服饰案例.html": "14c3f3d1722eba2d5ea86b429c3b913ff47e6c172f660cef62afa4a7ffc55452",
+           "项目数据与截图.pdf": "149cb7dfb6030830427d167d1118e2a882730feef549e41983596a680c04d146"
+          }
+          origin = 'https://duwei-video-work.plentifuldish33.chatgpt.site/'
+          def fetch(name):
+              target = Path('site') / name
+              target.parent.mkdir(exist_ok=True, parents=True)
+              for attempt in range(4):
+                  with tempfile.TemporaryDirectory() as d:
+                      temp = Path(d) / 'download'
+                      ret = subprocess.run(['curl','--fail','--silent','--show-error','--max-time','240','-o',str(temp),origin+quote(name)])
+                      if ret.returncode == 0:
+                          data = temp.read_bytes()
+                          if name.endswith('.html'):
+                              data = re.sub(rb'<script>\(function\(\)\{function c\(\).*?__CF.*?</script>',b'',data)
+                          if sha256(data).hexdigest() == files[name]:
+                              target.write_bytes(data)
+                              print('Verified', name, flush=True)
+                              return
+                  time.sleep(3*(attempt+1))
+              raise RuntimeError('Could not verify '+name)
+          fetch('index.html')
+          with ThreadPoolExecutor(5) as pool:
+              list(pool.map(fetch,[n for n in files if n!='index.html']))
+          assert len(files)==114
+          PYTHON
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+          retention-days: 1
+  publish:
+    needs: prepare
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
